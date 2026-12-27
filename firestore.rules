@@ -1,0 +1,498 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable hardened helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerUid(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptInt(data, key) {
+      return !(key in data) || (data[key] is int && data[key] >= 0);
+    }
+
+    function ownsBusiness(bizId) {
+      return isValidId(bizId)
+        && exists(/databases/$(database)/documents/businesses/$(bizId))
+        && get(/databases/$(database)/documents/businesses/$(bizId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Entity Validation Blueprints (safe for both create and update) ---
+    function isValidUserProfile(d) {
+      return d.uid is string && d.uid == request.auth.uid && isValidId(d.uid)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 254
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 120
+        && isOptString(d, 'photoURL', 500)
+        && isOptString(d, 'businessId', 128)
+        && d.role in ['owner', 'member']
+        && d.onboardingComplete is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBusiness(d) {
+      return isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 140
+        && d.category in ['Plumbing', 'HVAC', 'Roofing', 'Electrical', 'Home Renovation', 'General Contracting', 'Other']
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 254
+        && isOptString(d, 'phone', 40)
+        && isOptString(d, 'address', 240)
+        && isOptString(d, 'logoUrl', 500)
+        && d.currency in ['USD', 'CAD']
+        && d.timezone is string && d.timezone.size() >= 2 && d.timezone.size() <= 64
+        && d.defaultTone in ['friendly', 'professional', 'persuasive']
+        && d.automationEnabled is bool
+        && isOptString(d, 'consentApprovedAt', 64)
+        && d.demoDataLoaded is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidBusinessMember(d) {
+      return isValidId(d.memberId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 254
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.role in ['owner', 'estimator', 'dispatcher']
+        && d.status in ['active', 'invited']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(d) {
+      return isValidId(d.customerId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.email is string && d.email.size() >= 3 && d.email.size() <= 254
+        && isOptString(d, 'phone', 40)
+        && isOptString(d, 'address', 240)
+        && isOptString(d, 'notes', 1500)
+        && d.status in ['lead', 'active', 'won', 'inactive']
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidQuotation(d) {
+      return isValidId(d.quotationId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && isValidId(d.customerId)
+        && d.customerName is string && d.customerName.size() >= 1 && d.customerName.size() <= 120
+        && d.customerEmail is string && d.customerEmail.size() >= 3 && d.customerEmail.size() <= 254
+        && isOptString(d, 'customerPhone', 40)
+        && d.jobTitle is string && d.jobTitle.size() >= 1 && d.jobTitle.size() <= 160
+        && isOptString(d, 'description', 2000)
+        && (d.amount is int || d.amount is float) && d.amount >= 0 && d.amount <= 10000000
+        && d.quoteDate is string && d.quoteDate.size() >= 8 && d.quoteDate.size() <= 32
+        && isOptString(d, 'expirationDate', 32)
+        && d.status in ['Draft', 'Sent', 'Follow-up due', 'Customer replied', 'Negotiating', 'Won', 'Lost', 'Expired']
+        && d.automationStatus in ['active', 'paused', 'stopped']
+        && d.followupsSentCount is int && d.followupsSentCount >= 0 && d.followupsSentCount <= 100
+        && isOptString(d, 'nextFollowupDate', 32)
+        && isOptString(d, 'lastFollowupAt', 64)
+        && isOptString(d, 'lastReplyAt', 64)
+        && d.wonAttribution in ['none', 'direct', 'followup_assisted', 'influenced']
+        && isOptString(d, 'pdfFileName', 180)
+        && isOptInt(d, 'pdfSizeBytes')
+        && isOptString(d, 'pdfStoragePath', 300)
+        && isOptString(d, 'internalNotes', 2000)
+        && d.isDemo is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidSequence(d) {
+      return isValidId(d.sequenceId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.active is bool
+        && d.autoSendEnabled is bool
+        && d.stopOnReply is bool
+        && d.stopOnOutcome is bool
+        && d.steps is list && d.steps.size() >= 1 && d.steps.size() <= 8
+        && d.steps[0] is map
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidFollowupMessage(d) {
+      return isValidId(d.messageId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && isValidId(d.quotationId)
+        && d.customerName is string && d.customerName.size() >= 1 && d.customerName.size() <= 120
+        && d.customerEmail is string && d.customerEmail.size() >= 3 && d.customerEmail.size() <= 254
+        && d.jobTitle is string && d.jobTitle.size() >= 1 && d.jobTitle.size() <= 160
+        && d.stepNumber is int && d.stepNumber >= 1 && d.stepNumber <= 20
+        && d.dayOffset is int && d.dayOffset >= 0 && d.dayOffset <= 365
+        && d.tone in ['friendly', 'professional', 'persuasive']
+        && d.subject is string && d.subject.size() >= 1 && d.subject.size() <= 200
+        && d.body is string && d.body.size() >= 1 && d.body.size() <= 4000
+        && d.channel in ['email', 'manual_log']
+        && d.deliveryStatus in ['scheduled', 'draft', 'sent', 'logged_manual', 'paused', 'skipped', 'failed']
+        && d.scheduledFor is string && d.scheduledFor.size() <= 32
+        && isOptString(d, 'sentAt', 64)
+        && d.idempotencyKey is string && d.idempotencyKey.size() >= 4 && d.idempotencyKey.size() <= 128
+        && isOptString(d, 'errorMessage', 400)
+        && d.approvedByOwner is bool
+        && d.aiGenerated is bool
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidConversation(d) {
+      return isValidId(d.conversationId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && isValidId(d.quotationId)
+        && isValidId(d.customerId)
+        && d.customerName is string && d.customerName.size() >= 1 && d.customerName.size() <= 120
+        && d.direction in ['inbound', 'outbound']
+        && d.source in ['manual_entry', 'email_resend', 'followup_sequence']
+        && isOptString(d, 'subject', 200)
+        && d.body is string && d.body.size() >= 1 && d.body.size() <= 4000
+        && d.read is bool
+        && d.createdAt is timestamp;
+    }
+
+    function isValidNotification(d) {
+      return isValidId(d.notificationId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.type in ['reply', 'followup_due', 'delivery_failed', 'plan_limit', 'won']
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 140
+        && d.message is string && d.message.size() >= 1 && d.message.size() <= 400
+        && isOptString(d, 'quotationId', 128)
+        && d.read is bool
+        && d.createdAt is timestamp;
+    }
+
+    function isValidSubscription(d) {
+      return isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && d.plan in ['free', 'pro', 'team']
+        && d.status in ['active', 'trialing', 'past_due', 'canceled']
+        && d.billingMode in ['stripe_test', 'dev_fallback']
+        && d.activeQuotationLimit is int && d.activeQuotationLimit >= 1 && d.activeQuotationLimit <= 100000
+        && isOptString(d, 'stripeCustomerId', 128)
+        && isOptString(d, 'stripeSubscriptionId', 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(d) {
+      return isValidId(d.logId)
+        && isValidId(d.businessId)
+        && d.ownerId is string && d.ownerId == request.auth.uid && isValidId(d.ownerId)
+        && isOptString(d, 'actorEmail', 254)
+        && d.action is string && d.action.size() >= 1 && d.action.size() <= 100
+        && d.entityType in ['quotation', 'customer', 'sequence', 'message', 'conversation', 'business', 'subscription', 'member']
+        && isOptString(d, 'entityId', 128)
+        && d.summary is string && d.summary.size() >= 1 && d.summary.size() <= 300
+        && d.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. User Profiles (PII restricted to self)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isVerified() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().role == 'owner'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'onboardingComplete', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'businessId', 'role', 'onboardingComplete', 'createdAt', 'updatedAt']);
+      allow update: if isVerified() && isValidId(userId) && isOwnerUid(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'businessId', 'onboardingComplete', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Businesses
+    match /businesses/{businessId} {
+      allow get: if isValidId(businessId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(businessId)
+        && isValidBusiness(incoming())
+        && incoming().businessId == businessId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['businessId', 'ownerId', 'name', 'category', 'email', 'currency', 'timezone', 'defaultTone', 'automationEnabled', 'demoDataLoaded', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['businessId', 'ownerId', 'name', 'category', 'email', 'phone', 'address', 'logoUrl', 'currency', 'timezone', 'defaultTone', 'automationEnabled', 'consentApprovedAt', 'demoDataLoaded', 'createdAt', 'updatedAt']);
+      allow update: if isVerified() && isValidId(businessId) && existing().ownerId == request.auth.uid
+        && isValidBusiness(incoming())
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'email', 'phone', 'address', 'logoUrl', 'currency', 'timezone', 'defaultTone', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['automationEnabled', 'consentApprovedAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['demoDataLoaded', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(businessId) && existing().ownerId == request.auth.uid;
+
+      // Subcollection: Team Members
+      match /members/{memberId} {
+        allow get: if isValidId(businessId) && isValidId(memberId) && isSignedIn() && existing().ownerId == request.auth.uid;
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerified() && isValidId(businessId) && isValidId(memberId)
+          && isValidBusinessMember(incoming())
+          && incoming().memberId == memberId
+          && incoming().businessId == businessId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['memberId', 'businessId', 'ownerId', 'email', 'name', 'role', 'status', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['memberId', 'businessId', 'ownerId', 'email', 'name', 'role', 'status', 'createdAt', 'updatedAt'])
+          && ownsBusiness(businessId);
+        allow update: if isVerified() && isValidId(businessId) && isValidId(memberId) && existing().ownerId == request.auth.uid
+          && isValidBusinessMember(incoming())
+          && incoming().memberId == existing().memberId
+          && incoming().businessId == existing().businessId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'status', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(businessId) && isValidId(memberId) && existing().ownerId == request.auth.uid;
+      }
+    }
+
+    // 3. Customers
+    match /customers/{customerId} {
+      allow get: if isValidId(customerId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().customerId == customerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['customerId', 'businessId', 'ownerId', 'name', 'email', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['customerId', 'businessId', 'ownerId', 'name', 'email', 'phone', 'address', 'notes', 'status', 'createdAt', 'updatedAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(customerId) && existing().ownerId == request.auth.uid
+        && isValidCustomer(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'address', 'notes', 'status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(customerId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Quotations (with terminal state locking for Won / Lost)
+    match /quotations/{quotationId} {
+      allow get: if isValidId(quotationId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(quotationId)
+        && isValidQuotation(incoming())
+        && incoming().quotationId == quotationId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['quotationId', 'businessId', 'ownerId', 'customerId', 'customerName', 'customerEmail', 'jobTitle', 'amount', 'quoteDate', 'status', 'automationStatus', 'followupsSentCount', 'wonAttribution', 'isDemo', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['quotationId', 'businessId', 'ownerId', 'customerId', 'customerName', 'customerEmail', 'customerPhone', 'jobTitle', 'description', 'amount', 'quoteDate', 'expirationDate', 'status', 'automationStatus', 'followupsSentCount', 'nextFollowupDate', 'lastFollowupAt', 'lastReplyAt', 'wonAttribution', 'pdfFileName', 'pdfSizeBytes', 'pdfStoragePath', 'internalNotes', 'isDemo', 'createdAt', 'updatedAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(quotationId) && existing().ownerId == request.auth.uid
+        && isValidQuotation(incoming())
+        && incoming().quotationId == existing().quotationId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update internal notes allowed even on terminal Won/Lost records
+          incoming().diff(existing()).affectedKeys().hasOnly(['internalNotes', 'updatedAt']) ||
+          (
+            !(existing().status in ['Won', 'Lost']) && (
+              // Action: Full edit of active/draft quotation details
+              incoming().diff(existing()).affectedKeys().hasOnly(['customerId', 'customerName', 'customerEmail', 'customerPhone', 'jobTitle', 'description', 'amount', 'quoteDate', 'expirationDate', 'status', 'automationStatus', 'nextFollowupDate', 'pdfFileName', 'pdfSizeBytes', 'pdfStoragePath', 'internalNotes', 'updatedAt']) ||
+              // Action: Pause/resume/stop automation
+              incoming().diff(existing()).affectedKeys().hasOnly(['automationStatus', 'nextFollowupDate', 'updatedAt']) ||
+              // Action: Mark Won/Lost/Expired (stops automation)
+              (incoming().status in ['Won', 'Lost', 'Expired'] && incoming().automationStatus == 'stopped' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'automationStatus', 'wonAttribution', 'nextFollowupDate', 'updatedAt'])) ||
+              // Action: Record follow-up send
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'followupsSentCount', 'lastFollowupAt', 'nextFollowupDate', 'updatedAt']) ||
+              // Action: Record customer reply (pauses automation)
+              (incoming().automationStatus == 'paused' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'automationStatus', 'lastReplyAt', 'nextFollowupDate', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isVerified() && isValidId(quotationId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 5. Follow-up Sequences
+    match /followup_sequences/{sequenceId} {
+      allow get: if isValidId(sequenceId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(sequenceId)
+        && isValidSequence(incoming())
+        && incoming().sequenceId == sequenceId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['sequenceId', 'businessId', 'ownerId', 'name', 'active', 'autoSendEnabled', 'stopOnReply', 'stopOnOutcome', 'steps', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['sequenceId', 'businessId', 'ownerId', 'name', 'active', 'autoSendEnabled', 'stopOnReply', 'stopOnOutcome', 'steps', 'createdAt', 'updatedAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(sequenceId) && existing().ownerId == request.auth.uid
+        && isValidSequence(incoming())
+        && incoming().sequenceId == existing().sequenceId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'active', 'autoSendEnabled', 'stopOnReply', 'stopOnOutcome', 'steps', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(sequenceId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Follow-up Messages (immutable once sent or logged manually)
+    match /followup_messages/{messageId} {
+      allow get: if isValidId(messageId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(messageId)
+        && isValidFollowupMessage(incoming())
+        && incoming().messageId == messageId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['messageId', 'businessId', 'ownerId', 'quotationId', 'customerName', 'customerEmail', 'jobTitle', 'stepNumber', 'dayOffset', 'tone', 'subject', 'body', 'channel', 'deliveryStatus', 'scheduledFor', 'idempotencyKey', 'approvedByOwner', 'aiGenerated', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['messageId', 'businessId', 'ownerId', 'quotationId', 'customerName', 'customerEmail', 'jobTitle', 'stepNumber', 'dayOffset', 'tone', 'subject', 'body', 'channel', 'deliveryStatus', 'scheduledFor', 'sentAt', 'idempotencyKey', 'errorMessage', 'approvedByOwner', 'aiGenerated', 'createdAt', 'updatedAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(messageId) && existing().ownerId == request.auth.uid
+        && isValidFollowupMessage(incoming())
+        && incoming().messageId == existing().messageId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().quotationId == existing().quotationId
+        && incoming().idempotencyKey == existing().idempotencyKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          !(existing().deliveryStatus in ['sent', 'logged_manual']) && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'body', 'tone', 'approvedByOwner', 'aiGenerated', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'channel', 'sentAt', 'errorMessage', 'approvedByOwner', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified() && isValidId(messageId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 7. Conversations (customer replies & owner responses)
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(conversationId)
+        && isValidConversation(incoming())
+        && incoming().conversationId == conversationId
+        && incoming().createdAt == request.time
+        && incoming().keys().hasAll(['conversationId', 'businessId', 'ownerId', 'quotationId', 'customerId', 'customerName', 'direction', 'source', 'body', 'read', 'createdAt'])
+        && incoming().keys().hasOnly(['conversationId', 'businessId', 'ownerId', 'quotationId', 'customerId', 'customerName', 'direction', 'source', 'subject', 'body', 'read', 'createdAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(conversationId) && existing().ownerId == request.auth.uid
+        && isValidConversation(incoming())
+        && incoming().conversationId == existing().conversationId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
+    // 8. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().notificationId == notificationId
+        && incoming().createdAt == request.time
+        && incoming().keys().hasAll(['notificationId', 'businessId', 'ownerId', 'type', 'title', 'message', 'read', 'createdAt'])
+        && incoming().keys().hasOnly(['notificationId', 'businessId', 'ownerId', 'type', 'title', 'message', 'quotationId', 'read', 'createdAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if isVerified() && isValidId(notificationId) && existing().ownerId == request.auth.uid
+        && isValidNotification(incoming())
+        && incoming().notificationId == existing().notificationId
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isVerified() && isValidId(notificationId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 9. Subscriptions (keyed by businessId)
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(subscriptionId)
+        && isValidSubscription(incoming())
+        && incoming().businessId == subscriptionId
+        && incoming().plan == 'free'
+        && incoming().activeQuotationLimit == 5
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['businessId', 'ownerId', 'plan', 'status', 'billingMode', 'activeQuotationLimit', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['businessId', 'ownerId', 'plan', 'status', 'billingMode', 'activeQuotationLimit', 'stripeCustomerId', 'stripeSubscriptionId', 'createdAt', 'updatedAt'])
+        && ownsBusiness(subscriptionId);
+      allow update: if isVerified() && isValidId(subscriptionId) && existing().ownerId == request.auth.uid
+        && isValidSubscription(incoming())
+        && incoming().businessId == existing().businessId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'status', 'billingMode', 'activeQuotationLimit', 'stripeCustomerId', 'stripeSubscriptionId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 10. Activity Logs (append-only audit trail)
+    match /activity_logs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerified() && isValidId(logId)
+        && isValidActivityLog(incoming())
+        && incoming().logId == logId
+        && incoming().createdAt == request.time
+        && incoming().keys().hasAll(['logId', 'businessId', 'ownerId', 'action', 'entityType', 'summary', 'createdAt'])
+        && incoming().keys().hasOnly(['logId', 'businessId', 'ownerId', 'actorEmail', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && ownsBusiness(incoming().businessId);
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

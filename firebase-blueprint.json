@@ -1,0 +1,282 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account metadata linked to a single contractor business.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "businessId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "role": { "type": "string", "enum": ["owner", "member"] },
+        "onboardingComplete": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "onboardingComplete", "createdAt", "updatedAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Contractor business tenant record holding profile, timezone, and automation consent.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Plumbing", "HVAC", "Roofing", "Electrical", "Home Renovation", "General Contracting", "Other"] },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "currency": { "type": "string", "enum": ["USD", "CAD"] },
+        "timezone": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "defaultTone": { "type": "string", "enum": ["friendly", "professional", "persuasive"] },
+        "automationEnabled": { "type": "boolean" },
+        "consentApprovedAt": { "type": "string", "maxLength": 64 },
+        "demoDataLoaded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "name", "category", "email", "currency", "timezone", "defaultTone", "automationEnabled", "demoDataLoaded", "createdAt", "updatedAt"]
+    },
+    "BusinessMember": {
+      "title": "BusinessMember",
+      "description": "Team member invited to a contractor business under the Team plan.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "estimator", "dispatcher"] },
+        "status": { "type": "string", "enum": ["active", "invited"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "businessId", "ownerId", "email", "name", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Homeowner or commercial client receiving estimates from the business.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["lead", "active", "won", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "businessId", "ownerId", "name", "email", "status", "createdAt", "updatedAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "Contractor quotation or estimate tracked through follow-up and outcome.",
+      "type": "object",
+      "properties": {
+        "quotationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "amount": { "type": "number" },
+        "quoteDate": { "type": "string", "minLength": 8, "maxLength": 32 },
+        "expirationDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Draft", "Sent", "Follow-up due", "Customer replied", "Negotiating", "Won", "Lost", "Expired"] },
+        "automationStatus": { "type": "string", "enum": ["active", "paused", "stopped"] },
+        "followupsSentCount": { "type": "integer" },
+        "nextFollowupDate": { "type": "string", "maxLength": 32 },
+        "lastFollowupAt": { "type": "string", "maxLength": 64 },
+        "lastReplyAt": { "type": "string", "maxLength": 64 },
+        "wonAttribution": { "type": "string", "enum": ["none", "direct", "followup_assisted", "influenced"] },
+        "pdfFileName": { "type": "string", "maxLength": 180 },
+        "pdfSizeBytes": { "type": "integer" },
+        "pdfStoragePath": { "type": "string", "maxLength": 300 },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["quotationId", "businessId", "ownerId", "customerId", "customerName", "customerEmail", "jobTitle", "amount", "quoteDate", "status", "automationStatus", "followupsSentCount", "wonAttribution", "isDemo", "createdAt", "updatedAt"]
+    },
+    "FollowupSequence": {
+      "title": "FollowupSequence",
+      "description": "Configurable multi-step follow-up sequence template for a business.",
+      "type": "object",
+      "properties": {
+        "sequenceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "autoSendEnabled": { "type": "boolean" },
+        "stopOnReply": { "type": "boolean" },
+        "stopOnOutcome": { "type": "boolean" },
+        "steps": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sequenceId", "businessId", "ownerId", "name", "active", "autoSendEnabled", "stopOnReply", "stopOnOutcome", "steps", "createdAt", "updatedAt"]
+    },
+    "FollowupMessage": {
+      "title": "FollowupMessage",
+      "description": "Individual scheduled, sent, skipped, or failed follow-up delivery record.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quotationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 254 },
+        "jobTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "stepNumber": { "type": "integer" },
+        "dayOffset": { "type": "integer" },
+        "tone": { "type": "string", "enum": ["friendly", "professional", "persuasive"] },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "channel": { "type": "string", "enum": ["email", "manual_log"] },
+        "deliveryStatus": { "type": "string", "enum": ["scheduled", "draft", "sent", "logged_manual", "paused", "skipped", "failed"] },
+        "scheduledFor": { "type": "string", "maxLength": 32 },
+        "sentAt": { "type": "string", "maxLength": 64 },
+        "idempotencyKey": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "approvedByOwner": { "type": "boolean" },
+        "aiGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "businessId", "ownerId", "quotationId", "customerName", "customerEmail", "jobTitle", "stepNumber", "dayOffset", "tone", "subject", "body", "channel", "deliveryStatus", "scheduledFor", "idempotencyKey", "approvedByOwner", "aiGenerated", "createdAt", "updatedAt"]
+    },
+    "ConversationMessage": {
+      "title": "ConversationMessage",
+      "description": "Inbound customer reply or outbound owner message tied to a quotation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quotationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "direction": { "type": "string", "enum": ["inbound", "outbound"] },
+        "source": { "type": "string", "enum": ["manual_entry", "email_resend", "followup_sequence"] },
+        "subject": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "businessId", "ownerId", "quotationId", "customerId", "customerName", "direction", "source", "body", "read", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app alert for customer replies, due follow-ups, and delivery errors.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["reply", "followup_due", "delivery_failed", "plan_limit", "won"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "businessId", "ownerId", "type", "title", "message", "read", "createdAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Business subscription tier and billing mode status.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plan": { "type": "string", "enum": ["free", "pro", "team"] },
+        "status": { "type": "string", "enum": ["active", "trialing", "past_due", "canceled"] },
+        "billingMode": { "type": "string", "enum": ["stripe_test", "dev_fallback"] },
+        "activeQuotationLimit": { "type": "integer" },
+        "stripeCustomerId": { "type": "string", "maxLength": 128 },
+        "stripeSubscriptionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "plan", "status", "billingMode", "activeQuotationLimit", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only audit trail for quotation changes and follow-up actions.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "entityType": { "type": "string", "enum": ["quotation", "customer", "sequence", "message", "conversation", "business", "subscription", "member"] },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "businessId", "ownerId", "action", "entityType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile accessible only to the owning authenticated user."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Multi-tenant business profile and settings owned by ownerId."
+    },
+    "/businesses/{businessId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/BusinessMember" },
+      "description": "Team members belonging to a business tenant."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer directory records isolated by ownerId and businessId."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Quotations and estimates isolated by ownerId and businessId."
+    },
+    "/followup_sequences/{sequenceId}": {
+      "schema": { "$ref": "#/entities/FollowupSequence" },
+      "description": "Configurable follow-up sequences isolated by ownerId and businessId."
+    },
+    "/followup_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/FollowupMessage" },
+      "description": "Follow-up delivery queue and history isolated by ownerId and businessId."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/ConversationMessage" },
+      "description": "Customer reply and owner response messages isolated by ownerId and businessId."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app business notifications isolated by ownerId and businessId."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Subscription tier record keyed by businessId, isolated by ownerId."
+    },
+    "/activity_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only audit logs isolated by ownerId and businessId."
+    }
+  }
+}

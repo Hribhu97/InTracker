@@ -1,0 +1,6 @@
+{
+  "name": "InTracker",
+  "description": "AI-powered quote follow-up and revenue recovery platform for home service contractors. Never let a quotation go cold.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
